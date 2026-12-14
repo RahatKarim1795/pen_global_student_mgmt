@@ -20,7 +20,7 @@ export default function StudentLayout({ children }: LayoutProps<"/student">) {
           </Suspense>
         }
       />
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">{children}</main>
+      {children}
     </>
   );
 }
@@ -30,7 +30,8 @@ async function StudentIdentity() {
   if (session?.role !== "student") return null;
   return (
     <span className="hidden text-sm text-muted-foreground sm:inline">
-      {session.student.fullName} · {session.student.studentNumber}
+      {session.student.fullName} ·{" "}
+      <span className="font-mono tabular-nums">{session.student.studentNumber}</span>
     </span>
   );
 }

@@ -4,6 +4,7 @@ import { Building2Icon, UserRoundIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -15,15 +16,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-type StudentOption = { id: string; label: string };
+type StudentOption = { id: string; fullName: string; studentNumber: string; statusLabel: string };
+type Choice = { role: "staff" } | { role: "student"; studentId: string };
 
 export function RolePicker({ students }: { students: StudentOption[] }) {
   const router = useRouter();
   const [studentId, setStudentId] = useState<string | null>(null);
+  const [pendingRole, setPendingRole] = useState<Choice["role"] | null>(null);
   const [pending, startTransition] = useTransition();
-  const items = students.map((student) => ({ value: student.id, label: student.label }));
+  const items = students.map((student) => ({
+    value: student.id,
+    label: `${student.fullName} · ${student.studentNumber}`,
+  }));
 
-  function choose(body: { role: "staff" } | { role: "student"; studentId: string }) {
+  function choose(body: Choice) {
+    setPendingRole(body.role);
     startTransition(async () => {
       const res = await fetch("/api/session", {
         method: "POST",
@@ -32,12 +39,15 @@ export function RolePicker({ students }: { students: StudentOption[] }) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error ?? "Could not switch role");
+        toast.error(json.error ?? "Could not switch role. Please try again.");
         return;
       }
       router.push(json.redirectTo);
     });
   }
+
+  const staffPending = pending && pendingRole === "staff";
+  const studentPending = pending && pendingRole === "student";
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -52,7 +62,13 @@ export function RolePicker({ students }: { students: StudentOption[] }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="mt-auto">
-          <Button className="w-full" disabled={pending} onClick={() => choose({ role: "staff" })}>
+          <Button
+            className="w-full"
+            disabled={pending}
+            aria-busy={staffPending}
+            onClick={() => choose({ role: "staff" })}
+          >
+            {staffPending && <Spinner />}
             Continue as staff
           </Button>
         </CardContent>
@@ -65,7 +81,7 @@ export function RolePicker({ students }: { students: StudentOption[] }) {
             Student
           </CardTitle>
           <CardDescription>
-            See your fee balance, submit coursework and view published results.
+            See your fee balance, submit coursework and read published results.
           </CardDescription>
         </CardHeader>
         <CardContent className="mt-auto flex flex-col gap-3">
@@ -75,9 +91,13 @@ export function RolePicker({ students }: { students: StudentOption[] }) {
               <SelectValue placeholder="Choose a student" />
             </SelectTrigger>
             <SelectContent>
-              {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
+              {students.map((student) => (
+                <SelectItem key={student.id} value={student.id}>
+                  <span>{student.fullName}</span>
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                    {student.studentNumber}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{student.statusLabel}</span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -86,8 +106,10 @@ export function RolePicker({ students }: { students: StudentOption[] }) {
             variant="outline"
             className="w-full"
             disabled={!studentId || pending}
+            aria-busy={studentPending}
             onClick={() => studentId && choose({ role: "student", studentId })}
           >
+            {studentPending && <Spinner />}
             Continue as student
           </Button>
         </CardContent>

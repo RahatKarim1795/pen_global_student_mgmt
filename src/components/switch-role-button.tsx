@@ -3,6 +3,7 @@
 import { ArrowLeftRightIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { Spinner } from "@/components/spinner";
 import { Button } from "@/components/ui/button";
 
 export function SwitchRoleButton() {
@@ -14,6 +15,8 @@ export function SwitchRoleButton() {
       variant="ghost"
       size="sm"
       disabled={pending}
+      aria-busy={pending}
+      className="relative after:absolute after:inset-x-0 after:-inset-y-2"
       onClick={() =>
         startTransition(async () => {
           await fetch("/api/session", { method: "DELETE" });
@@ -22,7 +25,7 @@ export function SwitchRoleButton() {
         })
       }
     >
-      <ArrowLeftRightIcon />
+      {pending ? <Spinner /> : <ArrowLeftRightIcon />}
       Switch role
     </Button>
   );

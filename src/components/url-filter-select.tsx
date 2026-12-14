@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useId, useTransition } from "react";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -27,6 +28,7 @@ export function UrlFilterSelect({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const id = useId();
   const [pending, startTransition] = useTransition();
   const items = [{ value: ALL, label: allLabel }, ...options];
 
@@ -39,17 +41,20 @@ export function UrlFilterSelect({
   }
 
   return (
-    <Select items={items} value={value ?? ALL} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} className="min-w-40" aria-busy={pending}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex w-full flex-col gap-1.5 sm:w-auto">
+      <Label htmlFor={id}>{label}</Label>
+      <Select items={items} value={value ?? ALL} onValueChange={onChange}>
+        <SelectTrigger id={id} className="w-full sm:min-w-44" aria-busy={pending}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }

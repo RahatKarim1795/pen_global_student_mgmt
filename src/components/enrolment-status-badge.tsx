@@ -1,14 +1,14 @@
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge, type Tone } from "@/components/status-badge";
 import type { EnrolmentStatus } from "@/generated/prisma/enums";
 import { ENROLMENT_STATUS_LABELS } from "@/lib/labels";
 
-const variants = {
-  ENROLLED: "default",
-  DEFERRED: "outline",
-  WITHDRAWN: "destructive",
-  COMPLETED: "secondary",
-} as const;
+const tones: Record<EnrolmentStatus, Tone> = {
+  ENROLLED: "pine",
+  DEFERRED: "amber",
+  WITHDRAWN: "rose",
+  COMPLETED: "ink",
+};
 
 export function EnrolmentStatusBadge({ status }: { status: EnrolmentStatus }) {
-  return <Badge variant={variants[status]}>{ENROLMENT_STATUS_LABELS[status]}</Badge>;
+  return <StatusBadge tone={tones[status]}>{ENROLMENT_STATUS_LABELS[status]}</StatusBadge>;
 }

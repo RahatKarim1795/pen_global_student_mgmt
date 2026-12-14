@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { EnrolmentStatusBadge } from "@/components/enrolment-status-badge";
 import { PageHeader } from "@/components/page-header";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, listSwap, RecordCard, recordValue } from "@/components/record";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -19,6 +21,7 @@ import { formatMoney } from "@/lib/format";
 import { ENROLMENT_STATUS_LABELS, isEnrolmentStatus } from "@/lib/labels";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
+import { cn } from "@/lib/utils";
 
 export default function StaffDashboardPage({ searchParams }: PageProps<"/staff">) {
   return (
@@ -38,6 +41,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/staff">, "searchPara
   const params = await searchParams;
   const programmeFilter = typeof params.programme === "string" ? params.programme : undefined;
   const statusFilter = isEnrolmentStatus(params.status) ? params.status : undefined;
+  const filtered = Boolean(programmeFilter || statusFilter);
 
   const [settings, accounts, programmes] = await Promise.all([
     getSettings(),
@@ -68,11 +72,11 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/staff">, "searchPara
         <Card>
           <CardHeader>
             <CardDescription>Students</CardDescription>
-            <CardTitle className="text-2xl">{accounts.length}</CardTitle>
+            <CardTitle className="text-2xl font-semibold tabular-nums">{accounts.length}</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
+          <CardContent className="flex flex-wrap gap-x-3 gap-y-2">
             {statuses.map((status) => (
-              <span key={status} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span key={status} className="flex items-center gap-1.5 text-xs tabular-nums">
                 <EnrolmentStatusBadge status={status} />
                 {accounts.filter(({ student }) => student.status === status).length}
               </span>
@@ -81,17 +85,30 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/staff">, "searchPara
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>Outstanding balance</CardDescription>
-            <CardTitle className="text-2xl">{money(totalOutstanding)}</CardTitle>
+            <CardDescription>Outstanding</CardDescription>
+            <CardTitle className={cn("text-2xl font-semibold", recordValue)}>
+              {money(totalOutstanding)}
+            </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
             Owed by {withBalance.length} of {accounts.length} students, including fees not yet due.
           </CardContent>
         </Card>
-        <Card className={overdue.length ? "ring-destructive/40" : undefined}>
+        <Card
+          className={cn(
+            overdue.length > 0 &&
+              "ring-destructive/40 motion-safe:animate-[overdue-ring_700ms_ease-out_1]",
+          )}
+        >
           <CardHeader>
             <CardDescription>Overdue</CardDescription>
-            <CardTitle className={overdue.length ? "text-2xl text-destructive" : "text-2xl"}>
+            <CardTitle
+              className={cn(
+                "text-2xl font-semibold",
+                recordValue,
+                overdue.length > 0 && "text-destructive",
+              )}
+            >
               {money(totalOverdue)}
             </CardTitle>
           </CardHeader>
@@ -106,68 +123,113 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/staff">, "searchPara
         <CardHeader>
           <CardTitle>Overdue fees</CardTitle>
           <CardDescription>
-            Fees past their due date that haven&apos;t been covered by payments. Deferred and
-            withdrawn students still owe what was charged.
+            Largest first. Deferred and withdrawn students still owe what was charged.
           </CardDescription>
-          <CardAction className="flex flex-wrap gap-2">
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
             <UrlFilterSelect
               param="programme"
-              label="Filter by programme"
+              label="Programme"
               allLabel="All programmes"
               value={programmeFilter}
-              options={programmes.map((programme) => ({ value: programme.code, label: programme.code }))}
+              options={programmes.map((programme) => ({
+                value: programme.code,
+                label: `${programme.code} · ${programme.name}`,
+              }))}
             />
             <UrlFilterSelect
               param="status"
-              label="Filter by status"
+              label="Status"
               allLabel="All statuses"
               value={statusFilter}
               options={statuses.map((status) => ({ value: status, label: ENROLMENT_STATUS_LABELS[status] }))}
             />
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          {rows.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              {overdue.length === 0
-                ? "No students have overdue fees."
-                : "No overdue students match these filters."}
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Student</TableHead>
-                  <TableHead>Programme</TableHead>
-                  <TableHead>Year</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Overdue</TableHead>
-                  <TableHead className="text-right">Total balance</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map(({ student, account }) => (
-                  <TableRow key={student.id}>
-                    <TableCell>
-                      <Link href={`/staff/students/${student.id}`} className="font-medium hover:underline">
-                        {student.fullName}
-                      </Link>
-                      <div className="text-xs text-muted-foreground">{student.studentNumber}</div>
-                    </TableCell>
-                    <TableCell title={student.programme.name}>{student.programme.code}</TableCell>
-                    <TableCell>Year {student.yearOfStudy}</TableCell>
-                    <TableCell>
-                      <EnrolmentStatusBadge status={student.status} />
-                    </TableCell>
-                    <TableCell className="text-right font-medium text-destructive">
-                      {money(account.overdueAmount)}
-                    </TableCell>
-                    <TableCell className="text-right">{money(account.balance)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+          </div>
+
+          <div key={`${programmeFilter}|${statusFilter}`} className={listSwap}>
+            {rows.length === 0 ? (
+              <EmptyState
+                action={
+                  filtered && (
+                    <Link href="/staff" className={buttonVariants({ variant: "link", size: "sm" })}>
+                      Clear filters
+                    </Link>
+                  )
+                }
+              >
+                {filtered
+                  ? "No overdue students match these filters."
+                  : "No students have overdue fees."}
+              </EmptyState>
+            ) : (
+              <>
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Student</TableHead>
+                        <TableHead>Programme</TableHead>
+                        <TableHead>Year</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Overdue</TableHead>
+                        <TableHead className="text-right">Balance</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.map(({ student, account }) => (
+                        <TableRow key={student.id}>
+                          <TableCell>
+                            <Link
+                              href={`/staff/students/${student.id}`}
+                              className="font-medium hover:underline"
+                            >
+                              {student.fullName}
+                            </Link>
+                            <div className={cn("text-xs text-muted-foreground", recordValue)}>
+                              {student.studentNumber}
+                            </div>
+                          </TableCell>
+                          <TableCell title={student.programme.name}>{student.programme.code}</TableCell>
+                          <TableCell className="tabular-nums">Year {student.yearOfStudy}</TableCell>
+                          <TableCell>
+                            <EnrolmentStatusBadge status={student.status} />
+                          </TableCell>
+                          <TableCell className={cn("text-right font-medium text-destructive", recordValue)}>
+                            {money(account.overdueAmount)}
+                          </TableCell>
+                          <TableCell className={cn("text-right", recordValue)}>
+                            {money(account.balance)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                <ul className="space-y-3 md:hidden">
+                  {rows.map(({ student, account }) => (
+                    <RecordCard
+                      key={student.id}
+                      href={`/staff/students/${student.id}`}
+                      title={student.fullName}
+                      badge={<EnrolmentStatusBadge status={student.status} />}
+                      meta={<span className="font-mono">{student.studentNumber}</span>}
+                      rows={[
+                        { label: "Programme", value: `${student.programme.code} · Year ${student.yearOfStudy}` },
+                        {
+                          label: "Overdue",
+                          value: money(account.overdueAmount),
+                          className: cn("font-medium text-destructive", recordValue),
+                        },
+                        { label: "Balance", value: money(account.balance), className: recordValue },
+                      ]}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         </CardContent>
       </Card>
     </div>

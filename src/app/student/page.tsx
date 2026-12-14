@@ -2,13 +2,15 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { EnrolmentStatusBadge } from "@/components/enrolment-status-badge";
 import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/ui/badge";
+import { recordValue } from "@/components/record";
+import { StatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getStudentAccount } from "@/lib/accounts";
 import { formatDate, formatMoney } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { getSettings } from "@/lib/settings";
+import { cn } from "@/lib/utils";
 
 export default function StudentHomePage() {
   return (
@@ -32,6 +34,8 @@ async function StudentOverview() {
     getSettings(),
   ]);
   const money = (amount: { toString(): string }) => formatMoney(amount, settings.currency);
+  const inCredit = account.credit.greaterThan(0);
+  const fullyPaid = !inCredit && !account.balance.greaterThan(0);
 
   return (
     <>
@@ -47,13 +51,13 @@ async function StudentOverview() {
           <CardContent>
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
               <dt className="text-muted-foreground">Student ID</dt>
-              <dd className="font-mono">{student.studentNumber}</dd>
+              <dd className={recordValue}>{student.studentNumber}</dd>
               <dt className="text-muted-foreground">Email</dt>
-              <dd>{student.email}</dd>
+              <dd className="break-all">{student.email}</dd>
               <dt className="text-muted-foreground">Programme</dt>
               <dd>{student.programme.name}</dd>
               <dt className="text-muted-foreground">Year of study</dt>
-              <dd>Year {student.yearOfStudy}</dd>
+              <dd className="tabular-nums">Year {student.yearOfStudy}</dd>
               <dt className="text-muted-foreground">Status</dt>
               <dd>
                 <EnrolmentStatusBadge status={student.status} />
@@ -64,40 +68,50 @@ async function StudentOverview() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              Fees
-              {account.isOverdue && <Badge variant="destructive">Overdue</Badge>}
-              {account.credit.greaterThan(0) && <Badge variant="secondary">In credit</Badge>}
-            </CardTitle>
-            <CardDescription>
-              {account.isOverdue
-                ? `${money(account.overdueAmount)} is past its due date. Please contact the Registry.`
-                : account.credit.greaterThan(0)
-                  ? `You have ${money(account.credit)} in credit.`
-                  : account.balance.greaterThan(0)
-                    ? "Nothing overdue."
-                    : "Your fees are fully paid."}
+            <CardDescription className="flex items-center gap-2">
+              {inCredit ? "In credit" : "Balance"}
+              {account.isOverdue && <StatusBadge tone="rose">Overdue</StatusBadge>}
+              {inCredit && <StatusBadge tone="ledger">In credit</StatusBadge>}
+              {fullyPaid && <StatusBadge tone="ledger">Fully paid</StatusBadge>}
             </CardDescription>
+            <CardTitle
+              className={cn(
+                "text-2xl font-semibold",
+                recordValue,
+                account.isOverdue && "text-destructive",
+                inCredit && "text-ledger",
+              )}
+            >
+              {money(inCredit ? account.credit : account.balance)}
+            </CardTitle>
+            <p className="max-w-[65ch] text-sm text-muted-foreground">
+              {account.isOverdue
+                ? `${money(account.overdueAmount)} of this is past its due date. Please contact the Registry to arrange payment.`
+                : inCredit
+                  ? "You have paid more than you have been charged. The credit will count towards your next fee."
+                  : fullyPaid
+                    ? "Your fees are fully paid."
+                    : "Nothing is overdue. The remaining amount is due on the dates below."}
+            </p>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <ul className="space-y-1">
+            <ul className="space-y-1.5">
               {student.fees.map((fee) => (
-                <li key={fee.id} className="flex justify-between gap-4">
+                <li key={fee.id} className="flex items-baseline justify-between gap-4">
                   <span>
                     Year {fee.yearOfStudy} fee
-                    <span className="text-muted-foreground"> · due {formatDate(fee.dueDate)}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {" "}
+                      · due <span className={recordValue}>{formatDate(fee.dueDate)}</span>
+                    </span>
                   </span>
-                  <span>{money(fee.amount)}</span>
+                  <span className={recordValue}>{money(fee.amount)}</span>
                 </li>
               ))}
             </ul>
-            <div className="flex justify-between border-t pt-3">
-              <span className="text-muted-foreground">Paid</span>
-              <span>{money(account.totalPaid)}</span>
-            </div>
-            <div className="flex justify-between font-medium">
-              <span>{account.credit.greaterThan(0) ? "Credit" : "Balance"}</span>
-              <span>{money(account.credit.greaterThan(0) ? account.credit : account.balance)}</span>
+            <div className="flex items-baseline justify-between gap-4 border-t pt-3">
+              <span className="text-muted-foreground">Paid so far</span>
+              <span className={recordValue}>{money(account.totalPaid)}</span>
             </div>
           </CardContent>
         </Card>
