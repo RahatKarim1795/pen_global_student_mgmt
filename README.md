@@ -17,6 +17,7 @@ npm run db:seed
 npm run dev
 ```
 
+
 Open http://localhost:3000. Choose **Staff**, or choose a student and continue as that student. Use **Switch role** in the header to go back.
 
 `npm install` generates the Prisma client. `db:deploy` applies the committed migration. `storage:setup` creates the private `submissions` bucket (10 MB, PDF and DOCX only). `db:seed` loads the demo registry.
