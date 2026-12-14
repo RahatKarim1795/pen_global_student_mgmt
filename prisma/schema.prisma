@@ -11,3 +11,171 @@ datasource db {
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
+
+enum EnrolmentStatus {
+  ENROLLED
+  DEFERRED
+  WITHDRAWN
+  COMPLETED
+}
+
+enum AssessmentStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum ResultStatus {
+  DRAFT
+  PUBLISHED
+  WITHHELD
+}
+
+enum Currency {
+  GBP
+  USD
+  EUR
+  BDT
+}
+
+// Single row (id = 1, enforced by a check constraint in the migration).
+model Settings {
+  id        Int      @id @default(1)
+  currency  Currency @default(GBP)
+  // IANA timezone name, validated in the app.
+  timezone  String   @default("Europe/London")
+  updatedAt DateTime @updatedAt
+}
+
+model Programme {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  durationYears Int
+  annualFee     Decimal  @db.Decimal(10, 2)
+  createdAt     DateTime @default(now())
+
+  students Student[]
+  modules  Module[]
+}
+
+model Student {
+  id            String          @id @default(cuid())
+  studentNumber String          @unique
+  fullName      String
+  email         String          @unique
+  dateOfBirth   DateTime        @db.Date
+  programmeId   String
+  yearOfStudy   Int
+  status        EnrolmentStatus @default(ENROLLED)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  programme   Programme    @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+  fees        StudentFee[]
+  payments    Payment[]
+  submissions Submission[]
+  grades      Grade[]
+
+  @@index([programmeId])
+  @@index([status])
+}
+
+model StudentIdSequence {
+  year      Int @id
+  lastValue Int @default(0)
+}
+
+model StudentFee {
+  id             String   @id @default(cuid())
+  studentId      String
+  yearOfStudy    Int
+  amount         Decimal  @db.Decimal(10, 2)
+  adjustmentNote String?
+  dueDate        DateTime @db.Date
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, yearOfStudy])
+}
+
+model Payment {
+  id        String   @id @default(cuid())
+  studentId String
+  reference String   @unique
+  amount    Decimal  @db.Decimal(10, 2)
+  paidAt    DateTime @db.Date
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@index([studentId])
+}
+
+model Module {
+  id          String @id @default(cuid())
+  code        String @unique
+  title       String
+  programmeId String
+  yearOfStudy Int
+
+  programme   Programme    @relation(fields: [programmeId], references: [id], onDelete: Restrict)
+  assessments Assessment[]
+
+  @@index([programmeId, yearOfStudy])
+}
+
+model Assessment {
+  id        String           @id @default(cuid())
+  moduleId  String
+  title     String
+  deadline  DateTime
+  status    AssessmentStatus @default(DRAFT)
+  createdAt DateTime         @default(now())
+
+  module      Module       @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  submissions Submission[]
+  grades      Grade[]
+
+  @@index([moduleId])
+}
+
+model Submission {
+  id           String   @id @default(cuid())
+  assessmentId String
+  studentId    String
+  fileName     String
+  storageKey   String
+  mimeType     String
+  fileSize     Int
+  attemptCount Int      @default(1)
+  isLate       Boolean  @default(false)
+  submittedAt  DateTime
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
+}
+
+model Grade {
+  id             String       @id @default(cuid())
+  assessmentId   String
+  studentId      String
+  score          Int
+  status         ResultStatus @default(DRAFT)
+  withheldReason String?
+  publishedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId])
+}
