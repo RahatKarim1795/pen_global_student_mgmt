@@ -1,9 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-
-export const ROLE_COOKIE = "sms_role";
-export const STUDENT_COOKIE = "sms_student";
+import { ROLE_COOKIE, STUDENT_COOKIE } from "@/lib/session-cookies";
 
 export type Session =
   | { role: "staff" }
