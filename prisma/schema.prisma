@@ -2,8 +2,12 @@
 // Docs: https://pris.ly/d/prisma-schema
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider   = "prisma-client"
+  output     = "../src/generated/prisma"
+  // JavaScript query engine. The Rust query engine binary is not copied into
+  // Vercel's serverless bundle (custom output + Turbopack), which crashes every
+  // Server Component that touches the database.
+  engineType = "client"
 }
 
 datasource db {

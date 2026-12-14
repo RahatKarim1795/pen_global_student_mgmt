@@ -3,17 +3,15 @@ import { createClient } from "@supabase/supabase-js";
 import {
   AssessmentStatus,
   EnrolmentStatus,
-  PrismaClient,
   ResultStatus,
 } from "../src/generated/prisma/client";
+import { prisma } from "../src/lib/prisma";
 import { nextStudentNumber } from "../src/lib/student-number";
 import { isLate } from "../src/lib/submissions";
 
 // Demo data for the Registry module. All dates are relative to today so fee and
 // deadline states (overdue, not yet due, late) stay meaningful whenever it runs.
 // Re-running wipes and reloads everything except Settings.
-
-const prisma = new PrismaClient();
 const HOUR = 60 * 60 * 1000;
 const THIS_YEAR = new Date().getUTCFullYear();
 
