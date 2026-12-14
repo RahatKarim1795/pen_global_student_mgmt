@@ -4,6 +4,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { EnrolmentStatusBadge } from "@/components/enrolment-status-badge";
 import { PageHeader } from "@/components/page-header";
+import {
+  DeletePaymentButton,
+  EditFeeButton,
+  EditPaymentButton,
+  RecordPaymentButton,
+} from "@/components/payment-dialogs";
 import { EmptyState, RecordCard, recordValue } from "@/components/record";
 import {
   ClassificationBadge,
@@ -23,21 +29,26 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { computeAccount } from "@/lib/fees";
-import { formatDate, formatDateTime, formatMoney, todayIn } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, toISODate, todayIn } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
+import { handInState } from "@/lib/submissions";
 import { cn } from "@/lib/utils";
 
-export default function StudentFilePage({ params }: PageProps<"/staff/students/[id]">) {
+export default function StudentFilePage({ params, searchParams }: PageProps<"/staff/students/[id]">) {
   return (
     <Suspense fallback={<StudentFileSkeleton />}>
-      <StudentFile params={params} />
+      <StudentFile params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "params">) {
-  const { id } = await params;
+async function StudentFile({
+  params,
+  searchParams,
+}: Pick<PageProps<"/staff/students/[id]">, "params" | "searchParams">) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const highlightedPayment = typeof query.payment === "string" ? query.payment : undefined;
   const [settings, student] = await Promise.all([
     getSettings(),
     prisma.student.findUnique({
@@ -65,21 +76,14 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
     orderBy: { deadline: "asc" },
   });
 
-  const account = computeAccount(student.fees, student.payments, todayIn(settings.timezone));
+  const today = todayIn(settings.timezone);
+  const account = computeAccount(student.fees, student.payments, today);
   const money = (amount: { toString(): string }) => formatMoney(amount, settings.currency);
   const inCredit = account.credit.greaterThan(0);
-  const now = new Date();
   const submissionByAssessment = new Map(student.submissions.map((s) => [s.assessmentId, s]));
   const submissionRows = assessments.map((assessment) => {
     const submission = submissionByAssessment.get(assessment.id);
-    const state = submission
-      ? submission.isLate
-        ? ("late" as const)
-        : ("on-time" as const)
-      : assessment.deadline < now
-        ? ("missing" as const)
-        : null;
-    return { assessment, submission, state };
+    return { assessment, submission, state: handInState(submission, assessment.deadline) };
   });
   const grades = [...student.grades].sort(
     (a, b) => a.assessment.deadline.getTime() - b.assessment.deadline.getTime(),
@@ -198,6 +202,14 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
                       {fee.adjustmentNote && (
                         <p className="mt-1 text-xs text-muted-foreground">Adjusted: {fee.adjustmentNote}</p>
                       )}
+                      <EditFeeButton
+                        fee={{
+                          id: fee.id,
+                          yearOfStudy: fee.yearOfStudy,
+                          amount: fee.amount.toString(),
+                          adjustmentNote: fee.adjustmentNote ?? "",
+                        }}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -205,7 +217,10 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
             </section>
 
             <section className="space-y-2">
-              <h3 className="text-sm font-medium">Payments</h3>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h3 className="text-sm font-medium">Payments</h3>
+                <RecordPaymentButton studentId={student.id} today={today} currency={settings.currency} />
+              </div>
               {student.payments.length === 0 ? (
                 <EmptyState>No payments recorded.</EmptyState>
               ) : (
@@ -217,14 +232,28 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
                           <TableHead>Date</TableHead>
                           <TableHead>Reference</TableHead>
                           <TableHead className="text-right">Amount</TableHead>
+                          <TableHead className="text-right">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
                         {student.payments.map((payment) => (
-                          <TableRow key={payment.id}>
+                          <TableRow
+                            key={payment.id}
+                            className={payment.id === highlightedPayment ? "row-fresh" : undefined}
+                          >
                             <TableCell className={recordValue}>{formatDate(payment.paidAt)}</TableCell>
                             <TableCell className={recordValue}>{payment.reference}</TableCell>
                             <TableCell className={cn("text-right", recordValue)}>{money(payment.amount)}</TableCell>
+                            <TableCell>
+                              <div className="flex justify-end gap-2">
+                                <PaymentActions
+                                  studentId={student.id}
+                                  today={today}
+                                  currency={settings.currency}
+                                  payment={payment}
+                                />
+                              </div>
+                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -234,11 +263,20 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
                     {student.payments.map((payment) => (
                       <RecordCard
                         key={payment.id}
+                        className={payment.id === highlightedPayment ? "row-fresh" : undefined}
                         title={<span className={recordValue}>{money(payment.amount)}</span>}
                         rows={[
                           { label: "Date", value: formatDate(payment.paidAt), className: recordValue },
                           { label: "Reference", value: payment.reference, className: recordValue },
                         ]}
+                        actions={
+                          <PaymentActions
+                            studentId={student.id}
+                            today={today}
+                            currency={settings.currency}
+                            payment={payment}
+                          />
+                        }
                       />
                     ))}
                   </ul>
@@ -284,17 +322,33 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
                           <TableCell className={recordValue}>
                             {formatDateTime(assessment.deadline, settings.timezone)}
                           </TableCell>
-                          <TableCell className={recordValue}>
-                            {submission ? formatDateTime(submission.submittedAt, settings.timezone) : "—"}
+                          <TableCell>
+                            {submission ? (
+                              <div className="flex flex-col items-start gap-1">
+                                <span className={recordValue}>
+                                  {formatDateTime(submission.submittedAt, settings.timezone)}
+                                </span>
+                                <a
+                                  href={`/api/submissions/${submission.id}/file`}
+                                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                                  target="_blank"
+                                  rel="noopener"
+                                >
+                                  Download
+                                </a>
+                              </div>
+                            ) : (
+                              "—"
+                            )}
                           </TableCell>
                           <TableCell className={cn("text-right", recordValue)}>
                             {submission?.attemptCount ?? "—"}
                           </TableCell>
                           <TableCell>
-                            {state ? (
-                              <SubmissionBadge state={state} />
-                            ) : (
+                            {state === "pending" ? (
                               <span className="text-xs text-muted-foreground">Not yet due</span>
+                            ) : (
+                              <SubmissionBadge state={state} />
                             )}
                           </TableCell>
                         </TableRow>
@@ -308,10 +362,10 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
                       key={assessment.id}
                       title={assessment.title}
                       badge={
-                        state ? (
-                          <SubmissionBadge state={state} />
-                        ) : (
+                        state === "pending" ? (
                           <span className="text-xs text-muted-foreground">Not yet due</span>
+                        ) : (
+                          <SubmissionBadge state={state} />
                         )
                       }
                       meta={`${assessment.module.code} · ${assessment.module.title}`}
@@ -323,7 +377,23 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
                         },
                         {
                           label: "Submitted",
-                          value: submission ? formatDateTime(submission.submittedAt, settings.timezone) : "—",
+                          value: submission ? (
+                            <span className="inline-flex flex-col items-end gap-1">
+                              <span className={recordValue}>
+                                {formatDateTime(submission.submittedAt, settings.timezone)}
+                              </span>
+                              <a
+                                href={`/api/submissions/${submission.id}/file`}
+                                className="underline"
+                                target="_blank"
+                                rel="noopener"
+                              >
+                                Download
+                              </a>
+                            </span>
+                          ) : (
+                            "—"
+                          ),
                           className: recordValue,
                         },
                         { label: "Attempts", value: submission?.attemptCount ?? "—", className: recordValue },
@@ -414,6 +484,35 @@ async function StudentFile({ params }: Pick<PageProps<"/staff/students/[id]">, "
           </CardContent>
         </Card>
       </div>
+    </>
+  );
+}
+
+function PaymentActions({
+  studentId,
+  today,
+  currency,
+  payment,
+}: {
+  studentId: string;
+  today: string;
+  currency: string;
+  payment: { id: string; amount: { toString(): string }; paidAt: Date; reference: string };
+}) {
+  return (
+    <>
+      <EditPaymentButton
+        studentId={studentId}
+        today={today}
+        currency={currency}
+        payment={{
+          id: payment.id,
+          amount: payment.amount.toString(),
+          paidAt: toISODate(payment.paidAt),
+          reference: payment.reference,
+        }}
+      />
+      <DeletePaymentButton id={payment.id} reference={payment.reference} />
     </>
   );
 }

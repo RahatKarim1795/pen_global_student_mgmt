@@ -36,6 +36,12 @@ export async function requireStaff(): Promise<Response | null> {
   return session?.role === "staff" ? null : jsonError(403, "Staff access only.");
 }
 
+export async function requireStudent() {
+  const session = await getSession();
+  if (session?.role !== "student") return { response: jsonError(403, "Student access only.") };
+  return { student: session.student };
+}
+
 const DUPLICATE_MESSAGES: Record<string, string> = {
   email: "A student with this email already exists.",
   reference: "A payment with this reference already exists.",
@@ -45,7 +51,11 @@ const DUPLICATE_MESSAGES: Record<string, string> = {
 export function handleError(error: unknown): Response {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
-      const field = (error.meta?.target as string[] | undefined)?.find((name) => name in DUPLICATE_MESSAGES);
+      const target = error.meta?.target;
+      const names = Array.isArray(target) ? target.map(String) : typeof target === "string" ? [target] : [];
+      const field = Object.keys(DUPLICATE_MESSAGES).find((name) =>
+        names.some((item) => item === name || item.includes(name)),
+      );
       if (field) return jsonError(409, DUPLICATE_MESSAGES[field], { [field]: [DUPLICATE_MESSAGES[field]] });
       return jsonError(409, "This record already exists.");
     }

@@ -147,6 +147,26 @@
   color: oklch(0.38 0.07 155);
 }
 
+/* Pine tint on a row just created, fading out. Off when reduced motion is requested. */
+@keyframes row-fresh {
+  from {
+    background-color: oklch(0.94 0.03 195);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+.row-fresh {
+  animation: row-fresh 1.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-fresh {
+    animation: none;
+  }
+}
+
 /* One ring pulse on the overdue summary card, then rest at ring-destructive/40. */
 @keyframes overdue-ring {
   from {

@@ -16,12 +16,16 @@ export function RecordCard({
   badge,
   meta,
   rows,
+  actions,
+  className,
 }: {
   href?: string;
   title: ReactNode;
   badge?: ReactNode;
   meta?: ReactNode;
   rows: Row[];
+  actions?: ReactNode;
+  className?: string;
 }) {
   const body = (
     <>
@@ -45,11 +49,14 @@ export function RecordCard({
   return (
     <li>
       {href ? (
-        <Link href={href} className={cn(card, "transition-colors duration-150 hover:bg-muted")}>
+        <Link href={href} className={cn(card, "transition-colors duration-150 hover:bg-muted", className)}>
           {body}
         </Link>
       ) : (
-        <div className={card}>{body}</div>
+        <div className={cn(card, className)}>
+          {body}
+          {actions && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
+        </div>
       )}
     </li>
   );
