@@ -2,19 +2,36 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 
 export type NavItem = { href: string; label: string };
 
-export function NavLinks({ items, className }: { items: NavItem[]; className?: string }) {
-  const pathname = usePathname();
+type NavLinksProps = { items: NavItem[]; className?: string };
+
+// usePathname is URL data: on dynamic routes it must sit inside Suspense. The fallback
+// renders the same links without the active pill so the header doesn't shift.
+export function NavLinks(props: NavLinksProps) {
+  return (
+    <Suspense fallback={<NavList {...props} pathname={null} />}>
+      <ActiveNavList {...props} />
+    </Suspense>
+  );
+}
+
+function ActiveNavList(props: NavLinksProps) {
+  return <NavList {...props} pathname={usePathname()} />;
+}
+
+function NavList({ items, className, pathname }: NavLinksProps & { pathname: string | null }) {
   const [root] = items;
 
   return (
     <nav aria-label="Main" className={cn("flex items-center overflow-x-auto text-sm", className)}>
       {items.map((item) => {
         const active =
-          item === root ? pathname === item.href : pathname.startsWith(item.href);
+          pathname !== null &&
+          (item === root ? pathname === item.href : pathname.startsWith(item.href));
         return (
           <Link
             key={item.href}

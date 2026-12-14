@@ -18,8 +18,11 @@ export function formatDate(date: Date): string {
 
 export function formatDateTime(date: Date, timezone: string): string {
   return new Intl.DateTimeFormat(LOCALE, {
-    dateStyle: "medium",
-    timeStyle: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
     timeZone: timezone,
     timeZoneName: "short",
   }).format(date);
@@ -36,6 +39,13 @@ export function todayIn(timezone: string): string {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+}
+
+// Date-only value (UTC midnight) from a YYYY-MM-DD string.
+export function parseISODate(value: string, addDays = 0): Date {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + addDays);
+  return date;
 }
 
 export function isValidTimezone(timezone: string): boolean {

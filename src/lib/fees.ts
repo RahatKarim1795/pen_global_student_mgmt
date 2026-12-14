@@ -14,6 +14,9 @@ export type StudentAccount = {
   isOverdue: boolean;
 };
 
+// A new year's fee is charged automatically and falls due this many days later.
+export const FEE_DUE_DAYS = 30;
+
 const ZERO = new Prisma.Decimal(0);
 
 function sum(items: { amount: Prisma.Decimal }[]): Prisma.Decimal {

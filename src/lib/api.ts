@@ -19,13 +19,13 @@ export async function parseJson<T>(
   try {
     body = await request.json();
   } catch {
-    return { response: jsonError(400, "Request body must be valid JSON") };
+    return { response: jsonError(400, "Request body must be valid JSON.") };
   }
 
   const result = schema.safeParse(body);
   if (!result.success) {
     return {
-      response: jsonError(400, "Please check the highlighted fields", z.flattenError(result.error).fieldErrors),
+      response: jsonError(400, "Please check the highlighted fields.", z.flattenError(result.error).fieldErrors),
     };
   }
   return { data: result.data };
@@ -33,14 +33,21 @@ export async function parseJson<T>(
 
 export async function requireStaff(): Promise<Response | null> {
   const session = await getSession();
-  return session?.role === "staff" ? null : jsonError(403, "Staff access only");
+  return session?.role === "staff" ? null : jsonError(403, "Staff access only.");
 }
+
+const DUPLICATE_MESSAGES: Record<string, string> = {
+  email: "A student with this email already exists.",
+  reference: "A payment with this reference already exists.",
+  code: "This code is already in use.",
+};
 
 export function handleError(error: unknown): Response {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
     if (error.code === "P2002") {
-      const target = (error.meta?.target as string[] | undefined)?.join(", ");
-      return jsonError(409, target ? `A record with this ${target} already exists` : "Duplicate record");
+      const field = (error.meta?.target as string[] | undefined)?.find((name) => name in DUPLICATE_MESSAGES);
+      if (field) return jsonError(409, DUPLICATE_MESSAGES[field], { [field]: [DUPLICATE_MESSAGES[field]] });
+      return jsonError(409, "This record already exists.");
     }
     if (error.code === "P2003") return jsonError(409, "This record is linked to other records");
     if (error.code === "P2025") return jsonError(404, "Record not found");
