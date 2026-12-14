@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AssessmentStatusButton } from "@/components/assessment-status-button";
+import { Marksheet, type MarksheetRowData } from "@/components/marksheet";
 import { EnrolmentStatusBadge } from "@/components/enrolment-status-badge";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState, RecordCard, recordValue } from "@/components/record";
@@ -16,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { listStudentAccounts } from "@/lib/accounts";
 import { formatDateTime } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
@@ -39,6 +41,7 @@ async function AssessmentDetail({ params }: Pick<PageProps<"/staff/assessments/[
       include: {
         module: { include: { programme: true } },
         submissions: { include: { student: true } },
+        grades: true,
       },
     }),
   ]);
@@ -60,6 +63,23 @@ async function AssessmentDetail({ params }: Pick<PageProps<"/staff/assessments/[
   const rows = students.map((student) => {
     const submission = submissionByStudent.get(student.id);
     return { student, submission, state: handInState(submission, assessment.deadline) };
+  });
+  const accounts =
+    students.length === 0 ? [] : await listStudentAccounts({ id: { in: students.map((student) => student.id) } });
+  const overdueByStudent = new Map(accounts.map((entry) => [entry.student.id, entry.account.isOverdue]));
+  const gradeByStudent = new Map(assessment.grades.map((grade) => [grade.studentId, grade]));
+  const marksheetRows: MarksheetRowData[] = students.map((student) => {
+    const grade = gradeByStudent.get(student.id);
+    return {
+      studentId: student.id,
+      fullName: student.fullName,
+      studentNumber: student.studentNumber,
+      hasSubmission: submissionByStudent.has(student.id),
+      isOverdue: overdueByStudent.get(student.id) ?? false,
+      score: grade?.score ?? null,
+      status: grade?.status ?? null,
+      withheldReason: grade?.withheldReason ?? null,
+    };
   });
 
   return (
@@ -186,6 +206,23 @@ async function AssessmentDetail({ params }: Pick<PageProps<"/staff/assessments/[
                 ))}
               </ul>
             </>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Marksheet</CardTitle>
+          <CardDescription>
+            Marks are 0 to 100. Pass is 40, Merit is 60, Distinction is 70. Students only see a result after it is
+            published.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {marksheetRows.length === 0 ? (
+            <EmptyState>No students are on this module&apos;s programme and year.</EmptyState>
+          ) : (
+            <Marksheet assessmentId={assessment.id} rows={marksheetRows} />
           )}
         </CardContent>
       </Card>

@@ -432,6 +432,10 @@ async function StudentFile({
                           <TableCell>
                             <div className="font-medium">{grade.assessment.title}</div>
                             <div className="text-xs text-muted-foreground">
+                              <Link href={`/staff/assessments/${grade.assessmentId}`} className="underline">
+                                Marksheet
+                              </Link>
+                              {" · "}
                               {grade.assessment.module.code}
                               {!submissionByAssessment.has(grade.assessmentId) && (
                                 <span className="text-destructive"> · No submission</span>
@@ -463,6 +467,10 @@ async function StudentFile({
                       badge={<ResultStatusBadge status={grade.status} />}
                       meta={
                         <>
+                          <Link href={`/staff/assessments/${grade.assessmentId}`} className="underline">
+                            Marksheet
+                          </Link>
+                          {" · "}
                           {grade.assessment.module.code}
                           {!submissionByAssessment.has(grade.assessmentId) && (
                             <span className="text-destructive"> · No submission</span>
